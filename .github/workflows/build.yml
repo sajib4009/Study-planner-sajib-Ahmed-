@@ -58,40 +58,29 @@ jobs:
           for dirpath, _, filenames in os.walk(root):
               for fn in filenames:
                   path = os.path.join(dirpath, fn)
-                  if fn in ("build.gradle", "build.gradle.kts"):
+                  if fn in ("build.gradle", "build.gradle.kts", "gradle.properties"):
                       with open(path, "r", encoding="utf-8", errors="ignore") as f:
                           content = f.read()
 
                       updated = content
-                      # Remove any bad jvmTarget = "17" inside compileOptions
-                      updated = re.sub(
-                          r"(compileOptions\s*\{.*?)\n\s*kotlinOptions\s*\{\s*jvmTarget\s*=\s*['\"]17['\"]\s*\}",
-                          r"\1",
-                          updated,
-                          flags=re.S,
-                      )
-                      updated = re.sub(
-                          r"(compileOptions\s*\{.*?)\n\s*jvmTarget\s*=\s*['\"]?17['\"]?",
-                          r"\1",
-                          updated,
-                          flags=re.S,
-                      )
-
-                      # Replace Java 8 / 1.8 references with 17
                       updated = re.sub(r"JavaVersion\.VERSION_1_8\b", "JavaVersion.VERSION_17", updated)
-                      updated = re.sub(r"(jvmTarget\s*=\s*[\"'])(?:1\.8|8)([\"'])", r"\g<1>17\g<2>", updated)
-                      updated = re.sub(r"(jvmTarget\.set\s*\(\s*JvmTarget\.)JVM_1_8(\s*\))", r"\g<1>JVM_17\g<2>", updated)
                       updated = re.sub(r"JvmTarget\.JVM_1_8\b", "JvmTarget.JVM_17", updated)
+                      updated = re.sub(
+                          r"((?:sourceCompatibility|targetCompatibility|jvmTarget)\s*(?:=|\s)\s*(?:JavaVersion\.VERSION_|JvmTarget\.JVM_)?)(?:1\.8|8)\b",
+                          r"\g<1>17",
+                          updated,
+                      )
+                      updated = re.sub(
+                          r"((?:sourceCompatibility|targetCompatibility|jvmTarget)\s*(?:=|\s)\s*[\"'])(?:1\.8|8)([\"'])",
+                          r"\g<1>17\g<2>",
+                          updated,
+                      )
+                      updated = re.sub(
+                          r"(org\.gradle\.java\.installations\.auto-download\s*=).*",
+                          r"\1false",
+                          updated,
+                      )
 
-                      if updated != content:
-                          print(f"Updated {path}")
-                          with open(path, "w", encoding="utf-8") as f:
-                              f.write(updated)
-
-                  elif fn == "gradle.properties":
-                      with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                          content = f.read()
-                      updated = re.sub(r"(jvmTarget\s*=\s*)(?:1\.8|8)", r"\g<1>17", content)
                       if updated != content:
                           print(f"Updated {path}")
                           with open(path, "w", encoding="utf-8") as f:
