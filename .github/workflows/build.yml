@@ -62,34 +62,26 @@ jobs:
                       with open(path, "r", encoding="utf-8", errors="ignore") as f:
                           content = f.read()
 
-                      updated = re.sub(r"JavaVersion\.VERSION_1_8\b", "JavaVersion.VERSION_17", content)
-                      updated = re.sub(r"(jvmTarget\s*=?\s*[\"']?)(?:1\.8|8)([\"']?)", r"\g<1>17\g<2>", updated)
+                      updated = content
+                      # Remove any bad jvmTarget = "17" inside compileOptions
+                      updated = re.sub(
+                          r"(compileOptions\s*\{.*?)\n\s*kotlinOptions\s*\{\s*jvmTarget\s*=\s*['\"]17['\"]\s*\}",
+                          r"\1",
+                          updated,
+                          flags=re.S,
+                      )
+                      updated = re.sub(
+                          r"(compileOptions\s*\{.*?)\n\s*jvmTarget\s*=\s*['\"]?17['\"]?",
+                          r"\1",
+                          updated,
+                          flags=re.S,
+                      )
+
+                      # Replace Java 8 / 1.8 references with 17
+                      updated = re.sub(r"JavaVersion\.VERSION_1_8\b", "JavaVersion.VERSION_17", updated)
+                      updated = re.sub(r"(jvmTarget\s*=\s*[\"'])(?:1\.8|8)([\"'])", r"\g<1>17\g<2>", updated)
                       updated = re.sub(r"(jvmTarget\.set\s*\(\s*JvmTarget\.)JVM_1_8(\s*\))", r"\g<1>JVM_17\g<2>", updated)
                       updated = re.sub(r"JvmTarget\.JVM_1_8\b", "JvmTarget.JVM_17", updated)
-
-                      if os.path.basename(dirpath) == "app" or "com.android.application" in updated:
-                          if fn == "build.gradle.kts":
-                              if "compileOptions" not in updated:
-                                  updated += '\nandroid {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n    kotlinOptions {\n        jvmTarget = "17"\n    }\n}\n'
-                              elif "jvmTarget" not in updated:
-                                  updated = re.sub(
-                                      r"(compileOptions\s*\{.*?\n\s*\})",
-                                      r'\1\n    kotlinOptions {\n        jvmTarget = "17"\n    }',
-                                      updated,
-                                      count=1,
-                                      flags=re.S,
-                                  )
-                          else:
-                              if "compileOptions" not in updated:
-                                  updated += "\nandroid {\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_17\n        targetCompatibility JavaVersion.VERSION_17\n    }\n    kotlinOptions {\n        jvmTarget = '17'\n    }\n}\n"
-                              elif "jvmTarget" not in updated:
-                                  updated = re.sub(
-                                      r"(compileOptions\s*\{.*?\n\s*\})",
-                                      r"\1\n    kotlinOptions {\n        jvmTarget = '17'\n    }",
-                                      updated,
-                                      count=1,
-                                      flags=re.S,
-                                  )
 
                       if updated != content:
                           print(f"Updated {path}")
