@@ -51,40 +51,29 @@ jobs:
       - name: Align JVM target to 17
         run: |
           set -euo pipefail
-          python3 - <<'EOF'
-          import os, re
-
-          root = os.environ["PROJECT_DIR"]
-          for dirpath, _, filenames in os.walk(root):
-              for fn in filenames:
-                  path = os.path.join(dirpath, fn)
-                  if fn in ("build.gradle", "build.gradle.kts", "gradle.properties"):
-                      with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                          content = f.read()
-
-                      updated = content
-                      updated = re.sub(r"JavaVersion\.VERSION_1_8\b", "JavaVersion.VERSION_17", updated)
-                      updated = re.sub(r"JvmTarget\.JVM_1_8\b", "JvmTarget.JVM_17", updated)
-                      updated = re.sub(
-                          r"((?:sourceCompatibility|targetCompatibility|jvmTarget)\s*(?:=|\s)\s*(?:JavaVersion\.VERSION_|JvmTarget\.JVM_)?)(?:1\.8|8)\b",
-                          r"\g<1>17",
-                          updated,
-                      )
-                      updated = re.sub(
-                          r"((?:sourceCompatibility|targetCompatibility|jvmTarget)\s*(?:=|\s)\s*[\"'])(?:1\.8|8)([\"'])",
-                          r"\g<1>17\g<2>",
-                          updated,
-                      )
-                      updated = re.sub(
-                          r"(org\.gradle\.java\.installations\.auto-download\s*=).*",
-                          r"\1false",
-                          updated,
-                      )
-
-                      if updated != content:
-                          print(f"Updated {path}")
-                          with open(path, "w", encoding="utf-8") as f:
-                              f.write(updated)
+          cat <<'EOF' > "$PROJECT_DIR/jvm17-init.gradle"
+          allprojects {
+              tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = JavaVersion.VERSION_17.toString()
+                  targetCompatibility = JavaVersion.VERSION_17.toString()
+              }
+              tasks.configureEach { task ->
+                  if (task.hasProperty("kotlinOptions")) {
+                      try {
+                          task.kotlinOptions.jvmTarget = "17"
+                      } catch (ignored) {}
+                  }
+                  if (task.hasProperty("compilerOptions")) {
+                      try {
+                          def jvmTargetProp = task.compilerOptions.findProperty("jvmTarget")
+                          if (jvmTargetProp != null && jvmTargetProp.hasProperty("set")) {
+                              def targetEnumClass = Class.forName("org.jetbrains.kotlin.gradle.dsl.JvmTarget")
+                              jvmTargetProp.set(Enum.valueOf(targetEnumClass, "JVM_17"))
+                          }
+                      } catch (ignored) {}
+                  }
+              }
+          }
           EOF
 
       - name: Build APK
@@ -93,9 +82,9 @@ jobs:
           cd "$PROJECT_DIR"
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --init-script jvm17-init.gradle --no-daemon
           else
-            gradle assembleDebug --no-daemon
+            gradle assembleDebug --init-script jvm17-init.gradle --no-daemon
           fi
 
       - name: Upload APK
