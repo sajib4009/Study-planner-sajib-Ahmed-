@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           SDKMANAGER=$(find /usr/local/lib/android/sdk -name sdkmanager | head -n 1)
           echo "Using sdkmanager: $SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null
+          (yes || true) | "$SDKMANAGER" --licenses > /dev/null
 
       - name: Extract project
         run: |
