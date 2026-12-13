@@ -1,5 +1,4 @@
 name: Build Study Planner APK
-
 "on":
   push:
     branches:
