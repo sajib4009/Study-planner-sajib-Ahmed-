@@ -1,3 +1,4 @@
+
 name: Build Study Planner APK
 
 on:
@@ -30,57 +31,97 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p extracted
+
           ZIP_FILE=$(find . -maxdepth 1 -type f -name '*.zip' | sort | head -n 1)
+
           if [ -z "$ZIP_FILE" ]; then
-            echo "No .zip project archive found in repository root."
+            echo "No ZIP project found!"
             exit 1
           fi
-          echo "Extracting $ZIP_FILE"
+
           unzip -q "$ZIP_FILE" -d extracted
 
           GRADLE_SETTINGS=$(find extracted -maxdepth 4 -type f \( -name 'settings.gradle' -o -name 'settings.gradle.kts' \) | head -n 1)
+
           if [ -z "$GRADLE_SETTINGS" ]; then
-            echo "Could not locate settings.gradle or settings.gradle.kts inside extracted archive."
+            echo "Gradle settings not found!"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$GRADLE_SETTINGS")
-          echo "Detected Android project directory: $PROJECT_DIR"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Align JVM target to 17
+          echo "Project found: $PROJECT_DIR"
+
+      - name: Fix Java and Kotlin JVM target
         run: |
           set -euo pipefail
+
           python3 - <<'EOF'
-          import os, re
+          import os
+          import re
 
           root = os.environ["PROJECT_DIR"]
+
           for dirpath, _, filenames in os.walk(root):
               for fn in filenames:
-                  path = os.path.join(dirpath, fn)
-                  if fn.endswith((".gradle", ".gradle.kts", ".properties", ".toml")):
-                      with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                          content = f.read()
 
-                      updated = content
-                      updated = re.sub(r"JavaVersion\.VERSION_1_8\b", "JavaVersion.VERSION_17", updated)
-                      updated = re.sub(r"JvmTarget\.JVM_1_8\b", "JvmTarget.JVM_17", updated)
+                  if fn not in ("build.gradle", "build.gradle.kts"):
+                      continue
+
+                  path = os.path.join(dirpath, fn)
+
+                  with open(path, "r", encoding="utf-8") as f:
+                      content = f.read()
+
+                  updated = content
+
+                  # Java 8 to Java 17
+                  updated = updated.replace(
+                      "JavaVersion.VERSION_1_8",
+                      "JavaVersion.VERSION_17"
+                  )
+
+                  updated = updated.replace(
+                      "JavaVersion.VERSION_8",
+                      "JavaVersion.VERSION_17"
+                  )
+
+                  # Kotlin JVM target
+                  updated = updated.replace(
+                      "JvmTarget.JVM_1_8",
+                      "JvmTarget.JVM_17"
+                  )
+
+                  updated = re.sub(
+                      r'(jvmTarget\s*=\s*)["\']1\.8["\']',
+                      r'\1"17"',
+                      updated
+                  )
+
+                  # Java source and target compatibility
+                  for key in ("sourceCompatibility", "targetCompatibility"):
                       updated = re.sub(
-                          r"\b(sourceCompatibility|targetCompatibility|jvmTarget|javaTarget|kotlinJvmTarget)\b([^\n]*?)(?:1\.8|\"1\.8\"|'1\.8'|8\b)",
-                          lambda m: f"{m.group(1)}{m.group(2)}17",
-                          updated,
+                          rf'({key}\s*=?\s*)["\']1\.8["\']',
+                          r'\1JavaVersion.VERSION_17',
+                          updated
                       )
 
-                      if updated != content:
-                          print(f"Updated {path}")
-                          with open(path, "w", encoding="utf-8") as f:
-                              f.write(updated)
+                  if updated != content:
+                      with open(path, "w", encoding="utf-8") as f:
+                          f.write(updated)
+
+                      print("Fixed:", path)
+
           EOF
 
       - name: Build APK
         run: |
           set -euo pipefail
+
           cd "$PROJECT_DIR"
+
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
             ./gradlew assembleDebug --no-daemon
